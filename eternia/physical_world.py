@@ -18,9 +18,14 @@ class PhysicalWorld(CivilizationWorld):
         super().__init__(seed, ticks_per_year, shock_year, policies)
         from .logistics_engine import LogisticsEngine
         from .logistics_policy import LogisticsPolicy
-        specs = [(0, 2, 'river', .80, 28., 18., .012),
-                 (0, 1, 'upland', .65, 18., 12., .025),
-                 (1, 2, 'mountain', .55, 12., 9., .045)]
+        genesis = getattr(self, '_genesis', None)
+        if genesis is not None:  # v1.0 Stage 1: the roads and seams of a generated world
+            specs = [(l['a'], l['b'], l['terrain'], l['condition'], l['capacity'], l['speed'], l['risk'])
+                     for l in genesis['links']]
+        else:
+            specs = [(0, 2, 'river', .80, 28., 18., .012),
+                     (0, 1, 'upland', .65, 18., 12., .025),
+                     (1, 2, 'mountain', .55, 12., 9., .045)]
         self.links = []
         for identity, (a, b, terrain, condition, capacity, speed, risk) in enumerate(specs):
             distance = math.hypot(self.settlements[a].x - self.settlements[b].x,
@@ -31,7 +36,7 @@ class PhysicalWorld(CivilizationWorld):
                                    owner=None, closed=False))
         self.journeys = []
         self.next_journey_id = 0
-        self.mineral_reserves = {0: 40., 1: 350., 2: 65.}
+        self.mineral_reserves = (dict(genesis['seams']) if genesis is not None else {0: 40., 1: 350., 2: 65.})
         self.initial_mineral_reserves = dict(self.mineral_reserves)
         self.physical_metrics = dict.fromkeys((
             'caravans_dispatched', 'caravans_delivered', 'caravans_failed',
@@ -48,7 +53,8 @@ class PhysicalWorld(CivilizationWorld):
         self.events = []
         self.snapshots = []
         self.initial_totals = self.resource_totals()
-        self._event('world', 'A river, upland track and mountain pass connect three communities. '
+        self._event('world', genesis['roads_note'] if genesis is not None else
+                    'A river, upland track and mountain pass connect three communities. '
                     'Transport takes seasons; mineral seams are finite.')
         self._snapshot()
 

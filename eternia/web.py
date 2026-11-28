@@ -267,7 +267,9 @@ class Game:
             self._replace(session, slot)
             return dict(loaded=slot, method=method, kept=kept, state=self.view())
 
-    def new(self, version, name='Wanderer', home='Rivermark', seed=42, policy_style='balanced', years=0):
+    def new(self, version, name='Wanderer', home='Rivermark', seed=42, policy_style='balanced', years=0,
+            settlements=0, people=0):
+        """A new game; ``settlements`` (3 to 7) founds a generated world, 0 the standard one (v1.0)."""
         with self.lock:
             self._current(version)
             if type(seed) is not int or not 0 <= seed <= 2 ** 31:
@@ -278,7 +280,14 @@ class Game:
                 raise ValueError('History before you arrive is 0 to 200 years.')
             if type(name) is not str or type(home) is not str:
                 raise ValueError('Give a name and a home town.')
-            session = PlayableSession.start(name, home, seed=seed, policy_style=policy_style, years=years)
+            if type(settlements) is not int or type(people) is not int:
+                raise ValueError('Settlements and people are whole numbers.')
+            config = None
+            if settlements:
+                from .world_config import WorldConfig
+                config = WorldConfig(settlements=settlements, people=people or min(50, max(18, 6 * settlements)))
+            session = PlayableSession.start(name, home or None, seed=seed, policy_style=policy_style, years=years,
+                                            config=config)
             kept = self._keep_unsaved()
             self._replace(session, None)
             self.unsaved = True
@@ -326,7 +335,8 @@ def _routes(game):
                                               get(p, 'method', str, 'checkpoint')),
         ('POST', 'new'): lambda p: game.new(get(p, 'version', str), get(p, 'name', str, 'Wanderer'),
                                             get(p, 'home', str, 'Rivermark'), get(p, 'seed', int, 42),
-                                            get(p, 'policy_style', str, 'balanced'), get(p, 'years', int, 0)),
+                                            get(p, 'policy_style', str, 'balanced'), get(p, 'years', int, 0),
+                                            get(p, 'settlements', int, 0), get(p, 'people', int, 0)),
         ('POST', 'export'): lambda p: game.export(),
     }
 

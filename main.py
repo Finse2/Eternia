@@ -167,14 +167,48 @@ def _write_play_outputs(session, output):
     session.write_outputs(output)
 
 
+def run_benchmark(args, parser):
+    from eternia.benchmark import run_benchmark as benchmark
+    def say(row):
+        memory = f'{row["memory"] / 2 ** 20:.0f} MB' if row['memory'] else 'unknown'
+        peak = f'{row["peak_memory"] / 2 ** 20:.0f} MB' if row['peak_memory'] else 'unknown'
+        print(f'year {row["years"]}: {row["cpu_seconds"]} s of processor time, memory {memory} (peak {peak}), '
+              f'checkpoint {row["checkpoint_bytes"] / 2 ** 20:.1f} MB, history {row["history_bytes"] / 2 ** 20:.1f} MB, '
+              f'{row["named_people"]} named people, population {row["population"]}', flush=True)
+    try:
+        milestones = [int(m) for m in args.benchmark_years.split(',') if m.strip()]
+        data = benchmark(seed=args.seed if args.seed is not None else 42, config=_world_config(args, parser),
+                         milestones=milestones, progress=say)
+    except ValueError as error:
+        parser.error(str(error))
+    print('consistency:', data['consistency'])
+    output = Path(args.output or 'output/benchmark')
+    output.mkdir(parents=True, exist_ok=True)
+    (output / 'benchmark.json').write_text(json.dumps(data, indent=2, allow_nan=False), encoding='utf-8')
+    print('Summary:', (output / 'benchmark.json').resolve())
+
+
+def _world_config(args, parser):
+    """v1.0 Stage 1: a generated founding world when --settlements or --people is given."""
+    if args.settlements is None and args.people is None:
+        return None
+    from eternia.world_config import WorldConfig
+    settlements = args.settlements if args.settlements is not None else 3
+    people = args.people if args.people is not None else max(18, 6 * settlements)
+    try:
+        return WorldConfig(settlements=settlements, people=min(50, people))
+    except ValueError as error:
+        parser.error(str(error))
+
+
 def _play_session(args, parser, checkpoint):
     """A new or resumed session for --play and --web; ``checkpoint`` is True for a new one."""
     from eternia.playable_session import PlayableSession
     if args.ticks_per_year is not None or args.shock_year is not None or args.fixed_goals:
         parser.error('Play uses the v0.7 society defaults: four cycles a year, no shock, adaptive goals')
     resuming = checkpoint is not True
-    if resuming and any(v is not None for v in (args.seed, args.policy_style, args.years)):
-        parser.error('A saved world restores its seed, policy and date; do not override them')
+    if resuming and any(v is not None for v in (args.seed, args.policy_style, args.years, args.settlements, args.people)):
+        parser.error('A saved world restores its seed, policy, date and founding; do not override them')
     if args.years is not None and not 0 <= args.years <= 200:
         parser.error('--years (autonomous history before the player arrives) must be between 0 and 200')
     try:
@@ -186,7 +220,7 @@ def _play_session(args, parser, checkpoint):
             session = PlayableSession.start(args.player_name, args.home,
                                             seed=args.seed if args.seed is not None else 42,
                                             policy_style=args.policy_style or 'balanced',
-                                            years=args.years or 0)
+                                            years=args.years or 0, config=_world_config(args, parser))
     except (ValueError, OSError) as error:
         parser.error(str(error))
     return session
@@ -398,8 +432,9 @@ def run_v07(args, parser):
             parser.error('--years must be between 0 and 10000')
         try:
             if args.resume:
-                if any(value is not None for value in (args.seed, args.ticks_per_year, args.shock_year, args.policy_style)):
-                    parser.error('Resume restores seed, clock, shock and policy; do not override them')
+                if any(value is not None for value in (args.seed, args.ticks_per_year, args.shock_year, args.policy_style,
+                                                       args.settlements, args.people)):
+                    parser.error('Resume restores seed, clock, shock, policy and founding; do not override them')
                 world = load_world(args.resume)
             else:
                 from eternia.society import SocietyWorld
@@ -407,7 +442,7 @@ def run_v07(args, parser):
                                      ticks_per_year=args.ticks_per_year or 4,
                                      shock_year=args.shock_year or 0,
                                      policy_style=args.policy_style or 'balanced',
-                                     adaptive_goals=not args.fixed_goals)
+                                     adaptive_goals=not args.fixed_goals, config=_world_config(args, parser))
             world.run(years)
         except (ValueError, OSError) as error:
             parser.error(str(error))
@@ -456,6 +491,9 @@ def main():
                        help='The Changing Miner: matched circumstances with adaptive and fixed goals (default: 20 years)')
     modes.add_argument('--inequality-experiment', action='store_true',
                        help='Compare matched starting distributions of wealth and public funds (default: 30 years)')
+    modes.add_argument('--benchmark', action='store_true',
+                       help='v1.0: time, memory, save size and consistency of one long history (see --benchmark-years)')
+    parser.add_argument('--benchmark-years', default='25,100,500', help='Milestones for --benchmark (default: 25,100,500)')
     modes.add_argument('--opportunity-experiment', action='store_true',
                        help='v0.9: what becomes of needs, with fixed or rising willingness to pay (default: 25 years)')
     parser.add_argument('--fixed-goals', action='store_true',
@@ -469,7 +507,12 @@ def main():
     parser.add_argument('--port', type=int, default=8765, help='Local port for --web (default: 8765; 0 picks one)')
     parser.add_argument('--no-browser', action='store_true', help='With --web, do not open a browser window')
     parser.add_argument('--player-name', default='Wanderer', help='Name of the person you play (default: Wanderer)')
-    parser.add_argument('--home', default='Rivermark', help='Settlement where the player arrives (default: Rivermark)')
+    parser.add_argument('--home', default=None,
+                        help='Settlement where the player arrives (default: the first, Rivermark in the standard world)')
+    parser.add_argument('--settlements', type=int, default=None,
+                        help='v1.0: found a generated world with this many settlements (3 to 7), from the seed')
+    parser.add_argument('--people', type=int, default=None,
+                        help='v1.0: named people in a generated world (18 to 50; default six per settlement)')
     modes.add_argument('--resume', metavar='CHECKPOINT', help='Resume an exact-version checkpoint; --years adds years')
     parser.add_argument('--save', metavar='CHECKPOINT', help='Write a resumable checkpoint (v0.7 saves by default)')
     parser.add_argument('--policy-style', choices=('balanced', 'personal', 'collective'), default=None,
@@ -493,6 +536,8 @@ def main():
         if any(v is not None for v in (args.seed, args.policy_style, args.years, args.ticks_per_year, args.shock_year)):
             parser.error('A replay restores its settings from the recorded inputs')
         return run_replay(args, parser)
+    if args.benchmark:
+        return run_benchmark(args, parser)
     if args.opportunity_experiment:
         if args.seed is not None:
             parser.error('The opportunity experiment takes --evaluation-seeds')
@@ -501,8 +546,12 @@ def main():
             or args.market_experiment or args.goal_experiment or args.inequality_experiment):
         if args.fixed_goals and not args.society:
             parser.error('--fixed-goals applies to a --society run')
+        if (args.settlements is not None or args.people is not None) and not args.society:
+            parser.error('--settlements and --people found a world for --society, --play or --web')
         run_v07(args, parser)
         return
+    if args.settlements is not None or args.people is not None:
+        parser.error('--settlements and --people found a world for --society, --play or --web')
     if args.policy_style is not None or args.fixed_goals:
         parser.error('--policy-style and --fixed-goals require a v0.7 society mode')
     args.seed = args.seed if args.seed is not None else 42

@@ -30,39 +30,7 @@ class RegionalCitizen(Citizen):
 class CivilizationWorld(InstitutionalWorld):
     def __init__(self, seed=42, ticks_per_year=4, shock_year=0, policies=None):
         super().__init__(seed, ticks_per_year, shock_year, policies)
-        # Coordinates keep all three towns within the prototype's travel range.
-        sites = [
-            ('Rivermark', 25., 50., 180, 210., 1.25, .25, .10, .14),
-            ('Highfen', 49., 32., 150, 120., .80, .20, 1.40, .85),
-            ('Deepwood', 60., 61., 150, 155., 1.03, 1.10, .12, .48),
-        ]
-        self.settlements = [Settlement(i, *site, food=site[3] * .75,
-                                        wood=40., iron=12., treasury=120.)
-                            for i, site in enumerate(sites)]
-        for town, deposits in zip(self.settlements, ((32., 8., 4.), (10., 8., 18.), (20., 40., 3.))):
-            town.deposits = dict(zip(GOODS, deposits))
-        specs = [
-            ('Aldric', 'farmer', {'kind': 'food', 'target': 12}, (10, 2, 0, 20), ['woodcutting'], 'cooperative'),
-            ('Edrin', 'miner', {'kind': 'wealth', 'target': 60}, (3, 0, 6, 12), ['mining'], 'guild'),
-            ('Mara', 'merchant', {'kind': 'profit', 'target': 120}, (6, 4, 2, 50), [], 'guild'),
-            ('Toren', 'builder', {'kind': 'houses', 'target': 3}, (3, 8, 0, 28), ['carpentry', 'woodcutting'], 'cooperative'),
-            ('Lyra', 'researcher', {'kind': 'knowledge', 'target': 2}, (3, 2, 0, 25), ['woodcutting'], 'cooperative'),
-            ('Aldren', 'councillor', {'kind': 'influence', 'target': 12}, (4, 2, 1, 35), ['woodcutting'], 'council'),
-        ]
-        self.agents = []
-        for town in self.settlements:
-            for name, role, goal, inventory, skills, purpose in specs:
-                identity = len(self.agents)
-                if role == 'researcher' and self.rng.random() < .5:
-                    purpose = 'council'
-                self.agents.append(RegionalCitizen(
-                    identity, f'{name} of {town.name}', town.id, role,
-                    self.rng.random(), self.rng.random(), self.rng.randint(20, 44),
-                    inventory=dict(zip(RESOURCES, inventory)),
-                    skills=['foraging', 'trading', *skills], goal=dict(goal),
-                    lineage=f'{name} of {town.name}',
-                    wealth_goal=goal['target'] if role in ('merchant', 'miner') else 60,
-                    openness=self.rng.random(), origin=town.id, preferred_purpose=purpose))
+        self.settlements, self.agents = self._founding()
         self.next_agent_id = len(self.agents)
         self.institutions = []
         self.next_institution_id = 0
@@ -94,8 +62,67 @@ class CivilizationWorld(InstitutionalWorld):
         self._budget_tick = None
         self._institution_budget_tick = None
         self.initial_totals = self.resource_totals()
-        self._event('world', 'Three settlements begin with eighteen independent people and no political or commercial agreements.')
+        genesis = getattr(self, '_genesis', None)
+        self._event('world', genesis['description'] if genesis else
+                    'Three settlements begin with eighteen independent people and no political or commercial agreements.')
         self._snapshot()
+
+    def _founding(self):
+        """The founding settlements and named people.
+
+        The v0.5 region by default: Rivermark, Highfen and Deepwood, six people
+        each. A world given a founding plan (v1.0 Stage 1, ``world_genesis``)
+        starts with the settlements and people it describes instead.
+        """
+        genesis = getattr(self, '_genesis', None)
+        if genesis is not None:
+            settlements = []
+            for site in genesis['settlements']:
+                town = Settlement(site['id'], site['name'], site['x'], site['y'], site['population'], site['farmland'],
+                                  site['fertility'], site['forest'], site['ore'], site['aether'], food=site['food'],
+                                  wood=site['wood'], iron=site['iron'], treasury=site['treasury'])
+                town.deposits = dict(site['deposits'])
+                settlements.append(town)
+            agents = [RegionalCitizen(identity, spec['name'], spec['home'], spec['role'], spec['curiosity'],
+                                      spec['ambition'], spec['age'], inventory=dict(spec['inventory']),
+                                      skills=list(spec['skills']), goal=dict(spec['goal']), lineage=spec['name'],
+                                      wealth_goal=spec['wealth_goal'], openness=spec['openness'], origin=spec['home'],
+                                      preferred_purpose=spec['purpose'])
+                      for identity, spec in enumerate(genesis['people'])]
+            return settlements, agents
+        # Coordinates keep all three towns within the prototype's travel range.
+        sites = [
+            ('Rivermark', 25., 50., 180, 210., 1.25, .25, .10, .14),
+            ('Highfen', 49., 32., 150, 120., .80, .20, 1.40, .85),
+            ('Deepwood', 60., 61., 150, 155., 1.03, 1.10, .12, .48),
+        ]
+        settlements = [Settlement(i, *site, food=site[3] * .75, wood=40., iron=12., treasury=120.)
+                       for i, site in enumerate(sites)]
+        for town, deposits in zip(settlements, ((32., 8., 4.), (10., 8., 18.), (20., 40., 3.))):
+            town.deposits = dict(zip(GOODS, deposits))
+        specs = [
+            ('Aldric', 'farmer', {'kind': 'food', 'target': 12}, (10, 2, 0, 20), ['woodcutting'], 'cooperative'),
+            ('Edrin', 'miner', {'kind': 'wealth', 'target': 60}, (3, 0, 6, 12), ['mining'], 'guild'),
+            ('Mara', 'merchant', {'kind': 'profit', 'target': 120}, (6, 4, 2, 50), [], 'guild'),
+            ('Toren', 'builder', {'kind': 'houses', 'target': 3}, (3, 8, 0, 28), ['carpentry', 'woodcutting'], 'cooperative'),
+            ('Lyra', 'researcher', {'kind': 'knowledge', 'target': 2}, (3, 2, 0, 25), ['woodcutting'], 'cooperative'),
+            ('Aldren', 'councillor', {'kind': 'influence', 'target': 12}, (4, 2, 1, 35), ['woodcutting'], 'council'),
+        ]
+        agents = []
+        for town in settlements:
+            for name, role, goal, inventory, skills, purpose in specs:
+                identity = len(agents)
+                if role == 'researcher' and self.rng.random() < .5:
+                    purpose = 'council'
+                agents.append(RegionalCitizen(
+                    identity, f'{name} of {town.name}', town.id, role,
+                    self.rng.random(), self.rng.random(), self.rng.randint(20, 44),
+                    inventory=dict(zip(RESOURCES, inventory)),
+                    skills=['foraging', 'trading', *skills], goal=dict(goal),
+                    lineage=f'{name} of {town.name}',
+                    wealth_goal=goal['target'] if role in ('merchant', 'miner') else 60,
+                    openness=self.rng.random(), origin=town.id, preferred_purpose=purpose))
+        return settlements, agents
 
     def local_named_count(self, town):
         return sum(a.home == town for a in self.agents)

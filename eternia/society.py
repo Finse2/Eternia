@@ -398,8 +398,21 @@ class SocietyEngine(LogisticsEngine):
 
 class SocietyWorld(PhysicalWorld):
     def __init__(self, seed=42, ticks_per_year=4, shock_year=0, policies=None,
-                 policy_style='balanced', adaptive_goals=True, rising_willingness=False):
+                 policy_style='balanced', adaptive_goals=True, rising_willingness=False, config=None):
+        # v1.0 Stage 1: a configuration founds a generated world from the seed; without one,
+        # the v0.7 three-town world, unchanged.
+        if config is not None:
+            from .world_config import WorldConfig
+            from .world_genesis import found
+            config = WorldConfig.from_dict(config) if isinstance(config, dict) else config
+            if not isinstance(config, WorldConfig):
+                raise ValueError('config must be a WorldConfig or its dictionary')
+            self._genesis = found(config, seed)
         super().__init__(seed, ticks_per_year, shock_year, policies)
+        if config is not None:
+            self.world_config = config.to_dict()
+            self.founding = {s['name']: s['landscape'] for s in self._genesis['settlements']}
+            del self._genesis
         from .economic_policy import EconomicPolicy
         from .persistence import run_manifest
         if type(adaptive_goals) is not bool:

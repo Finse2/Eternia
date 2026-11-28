@@ -36,11 +36,15 @@ class PlayableSession:
     # ----- Starting, saving and resuming ---------------------------------
 
     @classmethod
-    def start(cls, name='Wanderer', home='Rivermark', *, seed=42, policy_style='balanced',
-              inventory=None, years=0, ticks_per_year=4, adaptive_goals=True):
-        """A new society; after ``years`` of autonomous history the player arrives in ``home``."""
+    def start(cls, name='Wanderer', home=None, *, seed=42, policy_style='balanced',
+              inventory=None, years=0, ticks_per_year=4, adaptive_goals=True, config=None):
+        """A new society; after ``years`` of autonomous history the player arrives in ``home``.
+
+        ``home`` is a settlement's name or id, the first settlement by default (Rivermark in
+        the standard world). A ``config`` (v1.0 ``WorldConfig``) founds a generated world.
+        """
         world = SocietyWorld(seed=seed, ticks_per_year=ticks_per_year, policy_style=policy_style,
-                             adaptive_goals=adaptive_goals)
+                             adaptive_goals=adaptive_goals, config=config)
         world.run(years)
         session = cls(world)
         session.join(name, home, inventory)
@@ -50,11 +54,11 @@ class PlayableSession:
     def load(cls, path):
         return cls(load_world(path))
 
-    def join(self, name='Wanderer', home='Rivermark', inventory=None):
+    def join(self, name='Wanderer', home=None, inventory=None):
         """Bring the player into a world that has none (for example a saved society)."""
         if self.player_id is not None:
             raise ValueError('This session already has a player; Stage 1 plays one person at a time.')
-        return self.world.add_player(name, home, inventory)
+        return self.world.add_player(name, self.world.settlements[0].id if home is None else home, inventory)
 
     def save(self, path):
         return save_world(self.world, path)
@@ -186,8 +190,10 @@ class PlayableSession:
             raise ValueError('Only a society built from its settings can be replayed from inputs.')
         inputs = [deepcopy(e) for e in self.world.player_log
                   if e['event'] in ('joined', 'talk') or (e['event'] == 'action' and e['chosen'])]
-        return dict(format=HISTORY_FORMAT, settings={key: getattr(self.world, key) for key in SETTINGS},
-                    tick=self.world.tick, inputs=inputs)
+        settings = {key: getattr(self.world, key) for key in SETTINGS}
+        if getattr(self.world, 'world_config', None) is not None:  # v1.0: a generated founding world
+            settings['config'] = dict(self.world.world_config)
+        return dict(format=HISTORY_FORMAT, settings=settings, tick=self.world.tick, inputs=inputs)
 
     @classmethod
     def replay(cls, history):
@@ -195,7 +201,7 @@ class PlayableSession:
         if type(history) is not dict or history.get('format') != HISTORY_FORMAT:
             raise ValueError('Unsupported play history format.')
         settings = history['settings']
-        if set(settings) != set(SETTINGS):
+        if type(settings) is not dict or set(settings) - {'config'} != set(SETTINGS):
             raise ValueError('Play history settings are incomplete.')
         world = SocietyWorld(**settings)
         pending = sorted(enumerate(history['inputs']), key=lambda pair: (pair[1]['tick'], pair[0]))

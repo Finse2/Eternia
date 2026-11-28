@@ -39,13 +39,16 @@ def run_manifest(world):
     except (OSError, subprocess.CalledProcessError):
         revision = None
         dirty = None
-    return dict(source_revision=revision, source_worktree_dirty=dirty,
-                source_fingerprint=source_fingerprint(),
-                python=platform.python_version(), world_type=type(world).__name__,
-                seed=world.seed, ticks_per_year=getattr(world, 'ticks_per_year', None),
-                shock_year=getattr(world, 'shock_year', None),
-                policy_style=getattr(world, 'policy_style', None),
-                adaptive_goals=getattr(world, 'adaptive_goals', None))
+    manifest = dict(source_revision=revision, source_worktree_dirty=dirty,
+                    source_fingerprint=source_fingerprint(),
+                    python=platform.python_version(), world_type=type(world).__name__,
+                    seed=world.seed, ticks_per_year=getattr(world, 'ticks_per_year', None),
+                    shock_year=getattr(world, 'shock_year', None),
+                    policy_style=getattr(world, 'policy_style', None),
+                    adaptive_goals=getattr(world, 'adaptive_goals', None))
+    if getattr(world, 'world_config', None) is not None:  # v1.0: a generated founding world
+        manifest['world_config'] = dict(world.world_config)
+    return manifest
 
 
 def _registries():

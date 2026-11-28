@@ -18,6 +18,10 @@
   --town-1: #2a78d6;
   --town-2: #eb6834;
   --town-3: #1baf7a;
+  --town-4: #eda100;
+  --town-5: #e87ba4;
+  --town-6: #008300;
+  --town-7: #6250d6;
   --good: #0ca30c;
   --good-ink: #006300;
   --warning: #fab219;
@@ -51,6 +55,10 @@
     --town-1: #3987e5;
     --town-2: #d95926;
     --town-3: #199e70;
+    --town-4: #c98500;
+    --town-5: #d55181;
+    --town-6: #0ca30c;
+    --town-7: #9085e9;
     --good-ink: #0ca30c;
     --critical-ink: #e66767;
     --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 16px rgba(0, 0, 0, .3);
@@ -233,6 +241,10 @@ tr.here td { background: var(--accent-wash); }
 .town-1 { background: var(--town-1); }
 .town-2 { background: var(--town-2); }
 .town-3 { background: var(--town-3); }
+.town-4 { background: var(--town-4); }
+.town-5 { background: var(--town-5); }
+.town-6 { background: var(--town-6); }
+.town-7 { background: var(--town-7); }
 
 /* ----- Map ----- */
 
@@ -321,9 +333,17 @@ tr.here td { background: var(--accent-wash); }
 .series.town-1, .end.town-1 { stroke: var(--town-1); }
 .series.town-2, .end.town-2 { stroke: var(--town-2); }
 .series.town-3, .end.town-3 { stroke: var(--town-3); }
+.series.town-4, .end.town-4 { stroke: var(--town-4); }
+.series.town-5, .end.town-5 { stroke: var(--town-5); }
+.series.town-6, .end.town-6 { stroke: var(--town-6); }
+.series.town-7, .end.town-7 { stroke: var(--town-7); }
 circle.town-1 { fill: var(--town-1); }
 circle.town-2 { fill: var(--town-2); }
 circle.town-3 { fill: var(--town-3); }
+circle.town-4 { fill: var(--town-4); }
+circle.town-5 { fill: var(--town-5); }
+circle.town-6 { fill: var(--town-6); }
+circle.town-7 { fill: var(--town-7); }
 .tooltip {
   position: absolute; z-index: 5; pointer-events: none;
   background: var(--raised); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow);

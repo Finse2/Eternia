@@ -14,7 +14,10 @@ It is a runnable **proof of concept**, not a finished game, an MMORPG or general
 artificial intelligence. People act on programmed utility rules; no language
 model or network service is involved.
 
-**Current version: v0.9, Emergent Opportunities, all four stages implemented.** v0.7, The
+**Current version: v1.0, The Living World, Stage 1 of 4.** A society can now be
+founded from a seed: 3 to 7 settlements and 18 to 50 named people with their own
+land, resources, roads and occupations, under every rule the three towns have
+(see [v1.0](#roadmap-the-living-world-v10)). v0.7, The
 Living Economy, is complete: a regional labor market, local markets whose prices
 respond to supply and demand, goals that people revise as their experiences
 change their motives, and the social consequences of inequality. v0.8 makes
@@ -44,6 +47,7 @@ people pay, and makes long runs faster (see
 - [What you can run](#what-you-can-run)
 - [Play Eternia (v0.8)](#play-eternia-v08)
 - [How the simulation works](#how-the-simulation-works)
+- [Roadmap: The Living World (v1.0)](#roadmap-the-living-world-v10)
 - [Roadmap: Emergent Opportunities and Player Purpose (v0.9)](#roadmap-emergent-opportunities-and-player-purpose-v09)
 - [Roadmap: The First Player](#roadmap-the-first-player)
 - [Roadmap: The Living Economy](#roadmap-the-living-economy)
@@ -128,6 +132,7 @@ case.
 | [Play](#play-eternia-v08) (v0.8) | `--play [FILE]` | You play one newcomer in the v0.7 society, one cycle per turn; give a checkpoint to continue | until you quit | `output/play` |
 | [Replay](#replay-a-session) (v0.8) | `--replay FILE` | Rebuilds a played session exactly from its recorded `inputs.json` | the recorded session | `output/play-replay` |
 | [Society](#the-current-society-in-detail) (v0.7) | `--society` | Three towns and 18 named people with councils, funded jobs, a regional labor market, local prices and changing goals (`--fixed-goals` for a control) | 10 years | `output/society` |
+| [Benchmark](#stage-1-world-genesis-implemented) (v1.0) | `--benchmark` | One long history, standard or founded from the seed: time, memory, save size and consistency at each milestone (writes `benchmark.json`) | 25, 100 and 500 years | `output/benchmark` |
 | [Opportunity experiment](#stage-4-measurement-follow-through-willingness-to-pay-and-speed-implemented) (v0.9) | `--opportunity-experiment` | The same seeded societies with willingness to pay fixed or rising: what becomes of needs, what blocks them, and what it costs (writes `summary.json`) | 25 years | `output/opportunity-experiment` |
 | [Inequality experiment](#inequality-experiment) (v0.7) | `--inequality-experiment` | Three matched starting distributions of wealth and public funds | 30 years | `output/inequality-experiment` |
 | [Goal experiment](#the-changing-miner) (v0.7) | `--goal-experiment` | One miner in four matched circumstances, each with adaptive and with fixed goals | 20 years | `output/goal-experiment` |
@@ -492,6 +497,124 @@ mode (v0.3) onward.
 Each version's world extends the previous one, so the v0.7 society still
 contains the offers, institutions, negotiated trade, caravans and finite mines
 described under [Earlier modes](#earlier-modes).
+
+## Roadmap: The Living World (v1.0)
+
+Everything so far happens in one region that always starts the same way: three
+towns, eighteen named people. v1.0 brings the systems together into a world
+that founds itself and writes its own long history, with civilizations that grow,
+decline and change over generations, and a player who can enter it at any point.
+
+- **One simulation at every scale.** The society with markets, politics, goals,
+  memories and trade is the one authoritative simulation. It grows to more
+  settlements and longer histories instead of being copied into a second,
+  simpler one.
+- **Aggregate populations, named people.** Each settlement's population stays an
+  aggregate; individual decisions are kept for the named people whose actions
+  shape the world.
+- **Nothing written in advance.** Growth, decline, new settlements and changing
+  customs come from demographic, political, economic and environmental
+  conditions, not from timelines.
+- **Measure before scaling.** Every step is measured over 25, 100 and 500 years
+  for time, memory, save size and consistency.
+
+| Stage | What it adds | Status |
+|---|---|---|
+| 1. World Genesis | A founding world generated from a seed and a configuration: 3 to 7 settlements and 18 to 50 named people, with their own places, land, resources, roads, occupations and circumstances; the three-town world stays the regression baseline | Implemented |
+| 2. Settlement Evolution | Settlements grow, shrink, specialize, found new settlements and decline, from the conditions they live in | Planned |
+| 3. Generational Civilization Development | Beliefs, occupations, knowledge and institutions outlive individuals; settlements develop their own customs, politics and identities | Planned |
+| 4. Historical Simulation and Player Entry | The world runs for centuries on its own, and a player can enter it at any recorded checkpoint, inheriting its actual circumstances | Planned |
+
+**Acceptance test for v1.0:** start at Year Zero, let several genuinely different
+civilizations develop for 500 years, and enter a world whose history was not
+written in advance.
+
+### Stage 1: World Genesis (implemented)
+
+A society can now be founded from a seed and a configuration instead of always
+starting with the same three towns (`eternia/world_config.py`,
+`eternia/world_genesis.py`):
+
+```powershell
+# A generated world of five settlements and thirty named people, for ten years.
+python main.py --society --settlements 5 --people 30 --seed 7
+
+# Play in one, in the terminal or the browser (you arrive in its first settlement).
+python main.py --play --settlements 6 --seed 21
+python main.py --web --settlements 7 --people 50
+
+# What a long history costs: time, memory, save size and consistency.
+python main.py --benchmark --benchmark-years 25,100,500 --settlements 7 --people 50
+```
+
+**The map.** Settlements are placed one by one, each a day's reach (20 to 32
+units) from one already placed and at least 16 from all others, so every
+settlement lies within a merchant's range of another. The roads it was founded
+along, plus a few between settlements already close, join them all. Roads take
+their terrain from the country they cross: a mountain pass to a mining
+settlement, a river between fertile lowlands, an upland track otherwise, each
+with the v0.6.1 condition, capacity, speed and risk of its kind.
+
+**The land.** Each settlement has a landscape. The first three are always one
+fertile lowland, one mining upland and one forest, so every region can feed
+itself, cut wood and mine iron, but in different places, amounts and distances.
+Any further settlements are drawn from those three and mixed country. The
+landscape sets the population, farmland, fertility, forest, ore and hidden
+Aether, the material its people can gather, its stocks and coins, and the size of
+its mineral seam. The ranges are drawn around the three original towns, which
+remain one possible region among many.
+
+**The people.** Named people are shared among the settlements by population, at
+least three each. A settlement's first six take the six occupations in a seeded
+order; anyone beyond that follows the land: more farmers on fertile land, more
+miners in the hills, more builders in the forest. Each person's goal, belongings
+and skills come from their occupation, varied a little, and their traits and age
+are drawn at random. Nobody starts in an organization, and no settlement starts
+with an agreement: councils, cooperatives, guilds and contracts form under the
+existing rules. Every settlement keeps its aggregate population alongside them.
+
+**Built into the one simulation.** The founding is a hook in the existing
+constructors (`_founding` in `eternia/civilizations.py`, the roads and seams in
+`eternia/physical_world.py`), so every later system runs on a generated world
+unchanged: markets, prices, jobs, politics, needs, news and the player. Founding
+draws from its own random stream, seeded by the world seed and configuration,
+so it never moves the simulation's own random sequence. Without a configuration
+a society is the three-town world, byte for byte. A configuration travels with
+the world: in its provenance, its checkpoints and a played session's replay
+inputs. The browser's "Start a new life" can found a world from the seed, and its
+map, price table and charts now fit seven towns, with four more colors from the
+same validated palette and labels that keep clear of the roads.
+
+**Pass condition:** the same world seed and configuration produce the same
+settlements, resources, people and history; different seeds produce meaningfully
+different founding conditions; every generated world satisfies the existing
+invariants; and a player can join it.
+
+| Condition | Evidence |
+|---|---|
+| Same seed and configuration, same world and history | Two worlds founded from seed 11 with five settlements and thirty people have identical settlements, land, stocks, roads, seams and people, and identical histories after three years; the founding plan is plain data and identical every time (tests) |
+| Different seeds, different worlds | Seeds 1, 2 and 3 found worlds whose settlement names, places and occupational make-up all differ, and whose landscapes are arranged differently; one more named person changes the founding too (tests). Seed 42 with five settlements founds Wolfford (fertile), Ferngate (mining), Marshstead and Saltmere (forest) and Redby (mixed); seed 7 with seven founds a mining town, Oakby, among two fertile and four forest settlements |
+| Every world is whole and keeps the invariants | Eighteen worlds (3 to 7 settlements, 18 to 50 people, three seeds each) have exactly the settlements and people asked for, unique names, at least three people in every settlement, every settlement reachable by road and within range of another, all three founding landscapes, no organizations or agreements, and keep every invariant through a year of history (tests) |
+| A player can join | A player founds a four-settlement world, arrives in its first settlement and plays; the session saves, loads and replays from its recorded inputs to the identical history. The browser founds a six-settlement world from the seed, and the terminal a four-settlement one (tests) |
+| The three towns are unchanged | Without a configuration the world is Rivermark, Highfen and Deepwood with eighteen people, and five reference histories are byte-identical to before; every earlier figure in this README is unchanged (tests) |
+| What a long history costs | The standard world (seed 42, nobody playing) takes 6.9 seconds of processor time for 25 years, 51 for 100 and 893 (about 15 minutes) for 500. Its checkpoint grows from 6.8 MB to 37 MB and 529 MB, the exported history from 5.2 to 29 and 392 MB, and peak memory while saving and reading back from 0.2 to 1.0 and 7.1 GB. The same seed gave the same history, every checkpoint read back identically, and a world resumed at 25 years matched the uninterrupted one at 100. A founded world of seven settlements and fifty people takes 85 seconds for 25 years and 404 for 100; it holds 86 and 267 MB itself, and its checkpoints are 18 and 103 MB (`--benchmark`) |
+
+What Stage 1 does not do yet:
+
+- **Settlements do not yet change.** A generated world runs under the same rules
+  as the three towns: populations rise and fall in the annual model, but no
+  settlement is founded, specializes on its own or disappears. That is Stage 2.
+- **The map is founded, not grown.** Roads are laid at founding; people can
+  repair them, but not build new ones.
+- **Long histories keep everything, and pay for it every cycle.** Each yearly
+  snapshot copies every decision, work order, journey and route made so far, so
+  snapshots grow with the history and are 70% of a checkpoint at 100 years.
+  People who have died keep what they knew (65% of all claims at 100 years). The
+  safety copy taken before every cycle copies all of it, so a standard cycle
+  costs about 0.6 seconds at year 150 against 0.09 at year 40. Seven settlements
+  and fifty people cost eight to twelve times as much as three and eighteen, mostly
+  in building each person's view of the towns, organizations and roads they can
+  see. These are the first things to change before histories of centuries.
 
 ## Roadmap: Emergent Opportunities and Player Purpose (v0.9)
 
@@ -2465,7 +2588,7 @@ Other candidates, in rough order:
 python -m unittest discover -s tests -v
 ```
 
-The suite has 555 tests and takes a few minutes. It needs no network access and
+The suite has 565 tests and takes a few minutes. It needs no network access and
 no third-party packages. GitHub Actions runs the same command on Windows and
 Linux with Python 3.10 and 3.12 for every push and pull request.
 
@@ -2551,4 +2674,10 @@ Emergent Opportunities (v0.9):
 - `eternia/goal_engine.py`: `next_step`, what each goal's next step consumes
 - `eternia/evaluation.py`: `opportunity_record`, every job posted for a goal and what became of it; `consequence_record`, every answer to a heard need and what came of it
 - `eternia/opportunity_experiments.py`: since Stage 4, the same societies with willingness to pay fixed or rising, and what became of their needs
+
+The Living World (v1.0):
+
+- `eternia/world_config.py`: `WorldConfig`, the settlements and named people a founding world has
+- `eternia/world_genesis.py`: a founding world from a seed and configuration: places, land, roads, seams and people
+- `eternia/benchmark.py`: the time, memory, save size and consistency of one long history
 - `eternia/society.py`: since Stage 3, offers, gathering and purchases that state the need they answer, and `procure`, buying goods at a neighboring market to be carried home; since Stage 4, `_record_needs`, a historian's record of what blocked needs and what became of them, and the `rising_willingness` switch

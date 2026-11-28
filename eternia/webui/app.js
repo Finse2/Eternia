@@ -392,7 +392,7 @@ function townPanel(s) {
     h('div', {class: 'grid-2'},
       card('The region', mapView(w, selected), 'Select a town for details.'),
       selected.id === w.town.id ? homeCard(w.town, s) : neighborCard(selected, s)),
-    card('Prices', pricesTable(w), 'You pay the posted price; the market buys from you at 80% of it.'),
+    card('Prices', pricesTable(w), 'You pay / the market pays: you pay the posted price; the market buys from you at 80% of it.'),
     card('Roads', roadsTable(w), 'Condition, risk and capacity are public; a closed road stops traffic.'));
 }
 
@@ -404,36 +404,83 @@ function mapView(w, selected) {
   const left = Math.min(...xs) - 16, top = Math.min(...ys) - 16;
   const width = Math.max(...xs) - left + 16, height = Math.max(...ys) - top + 16;
   const svg = h('svg:svg', {class: 'map', viewBox: `${left} ${top} ${width} ${height}`, role: 'group', 'aria-label': 'Map of the region'});
+  // Where each town's dot and labels sit (a text's width is about 0.55 of its size a letter), so road labels avoid them.
+  const radiusOf = (town) => 1.6 + Math.sqrt(Math.max(1, town.population)) / 4.5;
+  const textBox = (x, y, text, size, anchor) => {
+    const width = text.length * size * 0.55;
+    const x0 = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
+    return {x0, x1: x0 + width, y0: y - size * 0.8, y1: y + size * 0.25};
+  };
+  const overlaps = (box, o) => box.x0 < o.x1 && o.x0 < box.x1 && box.y0 < o.y1 && o.y0 < box.y1;
+  // Does a road (a line segment) pass through a box? Sample along it; the map is small.
+  const segments = w.roads.filter((r) => at[r.a] && at[r.b]).map((r) => [at[r.a], at[r.b]]);
+  const crossed = (box) => segments.some(([a, b]) => Array.from({length: 41}, (_, i) => i / 40).some((t) => {
+    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+    return x > box.x0 - .5 && x < box.x1 + .5 && y > box.y0 - .5 && y < box.y1 + .5;
+  }));
+  const dots = towns.map((town) => {
+    const radius = radiusOf(town);
+    return {x0: town.x - radius - 1.4, x1: town.x + radius + 1.4, y0: town.y - radius - 1.4, y1: town.y + radius + 1.4};
+  });
+  // Each town's name and size go below or above it, or beside it, wherever no road or other town is in the way.
+  const labels = {};
+  for (const town of towns) {
+    const radius = radiusOf(town), up = town.y < cy, sub = `${town.population} people${town.id === w.town.id ? ' · home' : ''}`;
+    const places = [
+      up ? ['middle', town.x, town.y - radius - 4.6, town.y - radius - 1.8] : ['middle', town.x, town.y + radius + 4, town.y + radius + 6.8],
+      up ? ['middle', town.x, town.y + radius + 4, town.y + radius + 6.8] : ['middle', town.x, town.y - radius - 4.6, town.y - radius - 1.8],
+      ['start', town.x + radius + 2.8, town.y - .3, town.y + 2.6], ['end', town.x - radius - 2.8, town.y - .3, town.y + 2.6]];
+    const boxes = places.map(([anchor, x, y1, y2]) => [textBox(x, y1, town.name, 3.1, anchor), textBox(x, y2, sub, 2.3, anchor)]);
+    const fits = boxes.findIndex((pair) => pair.every((box) => !crossed(box) && !dots.some((d) => overlaps(box, d))
+      && !Object.values(labels).some((l) => l.boxes.some((o) => overlaps(box, o)))));
+    const index = fits < 0 ? 0 : fits;
+    labels[town.id] = {place: places[index], boxes: boxes[index]};
+  }
+  const taken = [...dots, ...Object.values(labels).flatMap((l) => l.boxes)];
+  const clear = (box) => !taken.some((o) => overlaps(box, o));
   for (const road of w.roads) {
     const a = at[road.a], b = at[road.b];
     if (!a || !b) continue;
     svg.append(h('svg:line', {class: `road${road.local ? ' local' : ''}${road.closed ? ' closed' : ''}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y}));
-    // The label sits beside the road's middle, on the side away from the centre of the region.
+    // The label sits beside the road's middle, away from the centre of the region if there is room there,
+    // otherwise on the other side; where neither has room it is left to the roads table below.
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     let nx = -(b.y - a.y) / length, ny = (b.x - a.x) / length;
     if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
-    const anchor = nx > 0.35 ? 'start' : nx < -0.35 ? 'end' : 'middle';  // text grows away from the road
-    const gap = anchor === 'middle' ? 3.6 : 2.4;
-    svg.append(h('svg:text', {class: 'road-label', x: mx + nx * gap, y: my + ny * gap + 0.8, 'text-anchor': anchor},
-      `${road.terrain} · ${pct(road.condition)}${road.closed ? ' · closed' : ''}`));
+    const text = `${road.terrain} · ${pct(road.condition)}${road.closed ? ' · closed' : ''}`;
+    for (const side of [1, -1]) {
+      const sx = nx * side, sy = ny * side;
+      const anchor = sx > 0.35 ? 'start' : sx < -0.35 ? 'end' : 'middle';  // text grows away from the road
+      const gap = anchor === 'middle' ? 3.6 : 2.4;
+      const x = mx + sx * gap, y = my + sy * gap + 0.8, box = textBox(x, y, text, 2.3, anchor);
+      if (clear(box)) {
+        taken.push(box);
+        svg.append(h('svg:text', {class: 'road-label', x, y, 'text-anchor': anchor}, text));
+        break;
+      }
+    }
   }
+  // Frame the map around every dot and label placed.
+  const x0 = Math.min(left, ...taken.map((b) => b.x0 - 2)), y0 = Math.min(top, ...taken.map((b) => b.y0 - 2));
+  const x1 = Math.max(left + width, ...taken.map((b) => b.x1 + 2)), y1 = Math.max(top + height, ...taken.map((b) => b.y1 + 2));
+  svg.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
   for (const town of towns) {
-    const radius = 1.6 + Math.sqrt(Math.max(1, town.population)) / 4.5;
+    const radius = radiusOf(town);
     const pick = () => { ui.town = town.id; render(); };
     svg.append(h('svg:g', {class: `town${town.id === selected.id ? ' selected' : ''}`, tabindex: '0', role: 'button',
       'aria-label': `${town.name}, ${town.population} people${town.id === w.town.id ? ', your home' : ''}`,
       onclick: pick, onkeydown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(); } }},
     town.id === w.town.id ? h('svg:circle', {class: 'here', cx: town.x, cy: town.y, r: radius + 1.4}) : null,
     h('svg:circle', {class: `dot town-${town.slot}`, cx: town.x, cy: town.y, r: radius}),
-    h('svg:text', {x: town.x, y: town.y < cy ? town.y - radius - 4.6 : town.y + radius + 4, 'text-anchor': 'middle'}, town.name),
-    h('svg:text', {class: 'sub', x: town.x, y: town.y < cy ? town.y - radius - 1.8 : town.y + radius + 6.8, 'text-anchor': 'middle'},
+    h('svg:text', {x: labels[town.id].place[1], y: labels[town.id].place[2], 'text-anchor': labels[town.id].place[0]}, town.name),
+    h('svg:text', {class: 'sub', x: labels[town.id].place[1], y: labels[town.id].place[3], 'text-anchor': labels[town.id].place[0]},
       `${town.population} people${town.id === w.town.id ? ' · home' : ''}`)));
   }
   return svg;
 }
 
-function townTitle(town) {
-  return h('span', null, h('span', {class: `swatch town-${town.slot}`}), town.name);
+function townTitle(town, suffix = '') {
+  return h('span', null, h('span', {class: `swatch town-${town.slot}`}), town.name + suffix);
 }
 
 function homeCard(town, s) {
@@ -477,10 +524,12 @@ function neighborCard(town, s) {
 }
 
 function pricesTable(w) {
+  // One row a town, so a region of any size fits; each cell is what you pay / what the market pays you.
   const towns = [w.town, ...w.neighbors];
-  return table([['Good'], ...towns.map((t) => [`${t.name}${t.id === w.town.id ? ' (home)' : ''}: you pay / market pays`, true])],
-    GOODS.map((good) => [cap(good), ...towns.map((t) => t.prices[good]
-      ? `${fmt(t.prices[good].buy)} / ${fmt(t.prices[good].sell)}` : '–')]));
+  return table([['Town'], ...GOODS.map((good) => [cap(good), true])],
+    towns.map((t) => [townTitle(t, t.id === w.town.id ? ' (home)' : ''), ...GOODS.map((good) => t.prices[good]
+      ? `${fmt(t.prices[good].buy)} / ${fmt(t.prices[good].sell)}` : '–')]),
+    (index) => index === 0 ? 'here' : null);
 }
 
 function roadsTable(w) {
@@ -1051,13 +1100,23 @@ function dialogContent() {
     seed: h('input', {type: 'number', id: 'new-seed', value: '42', min: '0', step: '1'}),
     style: h('select', {id: 'new-style'}, ['balanced', 'personal', 'collective'].map((p) => h('option', {value: p}, p))),
     years: h('input', {type: 'number', id: 'new-years', value: '0', min: '0', max: '200', step: '1'}),
+    // v1.0: the standard three towns, or a world founded from the seed.
+    world: h('select', {id: 'new-world', onchange: () => {
+      const generated = fields.world.value === 'generated';
+      fields.home.disabled = generated;
+      fields.settlements.disabled = fields.people.disabled = !generated;
+    }}, [['standard', 'The three towns'], ['generated', 'Founded from the seed']].map(([v, t]) => h('option', {value: v}, t))),
+    settlements: h('input', {type: 'number', id: 'new-settlements', value: '5', min: '3', max: '7', step: '1', disabled: true}),
+    people: h('input', {type: 'number', id: 'new-people', value: '30', min: '18', max: '50', step: '1', disabled: true}),
   };
   const start = () => {
     if (!confirmLeave()) return;
     const number = (input) => Number.isInteger(Number(input.value)) && input.value.trim() !== '' ? Number(input.value) : input.value;
     run('Founding the world…', async () => {
-      const response = await api('POST', 'new', {version: ui.state.version, name: fields.name.value, home: fields.home.value,
-        seed: number(fields.seed), policy_style: fields.style.value, years: number(fields.years)});
+      const generated = fields.world.value === 'generated';
+      const response = await api('POST', 'new', {version: ui.state.version, name: fields.name.value,
+        home: generated ? '' : fields.home.value, seed: number(fields.seed), policy_style: fields.style.value,
+        years: number(fields.years), ...(generated ? {settlements: number(fields.settlements), people: number(fields.people)} : {})});
       resetFor(response.state);
       closeGame();
       toast(`You arrive in ${response.state.character.town} as ${response.state.character.name}.` + kept(response), 'good', 9000);
@@ -1092,7 +1151,11 @@ function dialogContent() {
           : empty('No saves yet.'),
         saves && saves.folder ? h('p', {class: 'small muted'}, `In ${saves.folder}`) : null),
       h('section', {class: 'stack-sm'}, h('h3', null, 'Start a new life'),
-        h('p', {class: 'small secondary'}, 'A new society from a seed. It can run on its own for some years before you arrive.'),
+        h('p', {class: 'small secondary'}, 'A new society from a seed. It can run on its own for some years before you arrive. '
+          + 'A world founded from the seed has its own towns, land and people; you arrive in its first town.'),
+        h('div', {class: 'form-row'},
+          h('label', {class: 'field'}, 'World', fields.world), h('label', {class: 'field'}, 'Towns', fields.settlements),
+          h('label', {class: 'field'}, 'Named people', fields.people)),
         h('div', {class: 'form-row'},
           h('label', {class: 'field wide'}, 'Your name', fields.name), h('label', {class: 'field'}, 'Arrive in', fields.home),
           h('label', {class: 'field'}, 'Seed', fields.seed), h('label', {class: 'field'}, 'Priorities', fields.style),
