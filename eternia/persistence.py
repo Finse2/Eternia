@@ -19,6 +19,35 @@ import tempfile
 FORMAT = 'eternia.checkpoint.v1'
 
 
+def _from_v1_0_stage_1(world):
+    """v1.0 Stage 1 to Stage 2: the same world, stored as Stage 2 stores it; nothing that happened changes.
+
+    The knowledge of the dead goes to the archive, the snapshots are compacted, and
+    a founded world is marked as one that does not evolve, because it never did.
+    Earlier world types are stored as they were.
+    """
+    from .society import SocietyWorld
+    from .world_config import WorldConfig
+    if not isinstance(world, SocietyWorld):
+        return
+    world.knowledge_archive = []
+    world._archive_the_dead()
+    for snap in world.snapshots:
+        world._compact_snapshot(snap)
+    if getattr(world, 'world_config', None) is not None:
+        world.world_config = WorldConfig.from_dict(world.world_config).to_dict()
+        world.evolution = world.world_config['evolution']
+        world.founding_landscapes = {s.id: world.founding[s.name] for s in world.settlements}
+        world.frontier, world.settlement_records, world.settlement_history = [], {}, []
+
+
+# v1.0 Stage 2: checkpoints from an earlier release that are brought forward when loaded, by the
+# commit that wrote them from unmodified source. Every other checkpoint needs the exact source.
+MIGRATIONS = {
+    'e071edc2e3cec3fdeae9811d3c7e9cb0a5ef11a0': ('v1.0 Stage 1', _from_v1_0_stage_1),
+}
+
+
 def source_fingerprint():
     root = Path(__file__).resolve().parent
     digest = sha256()
@@ -228,8 +257,13 @@ def restore_checkpoint(data):
     if type(payload) is not dict or set(payload) != {'world_type', 'manifest', 'state', 'rng'}:
         raise ValueError('Invalid checkpoint envelope')
     manifest = payload['manifest']
+    migration = None
     if manifest['source_fingerprint'] != source_fingerprint():
-        raise ValueError('Checkpoint needs the exact simulation source version; migration is not implemented')
+        if manifest.get('source_worktree_dirty') is False:
+            migration = MIGRATIONS.get(manifest.get('source_revision'))
+        if migration is None:
+            raise ValueError('Checkpoint needs the exact simulation source version, or a release with a migration: '
+                             + ', '.join(name for name, _ in MIGRATIONS.values()))
     if manifest['python'].split('.')[:2] != platform.python_version().split('.')[:2]:
         raise ValueError('Checkpoint needs the same Python major/minor version')
     if payload['world_type'] not in worlds:
@@ -243,6 +277,8 @@ def restore_checkpoint(data):
     world.rng = random.Random()
     world.rng.setstate(_decode(payload['rng'], entities, policies))
     world.action_engine = engine(world)
+    if migration is not None:
+        migration[1](world)
     if (getattr(world, '_resolving', False) or getattr(world, '_transaction_active', False)
             or getattr(world, '_batch_remaining', None) is not None):
         raise ValueError('Checkpoint is inside an incomplete transaction')

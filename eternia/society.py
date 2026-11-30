@@ -412,6 +412,11 @@ class SocietyWorld(PhysicalWorld):
         if config is not None:
             self.world_config = config.to_dict()
             self.founding = {s['name']: s['landscape'] for s in self._genesis['settlements']}
+            # v1.0 Stage 2: an evolving world has a frontier to settle and keeps each settlement's story.
+            self.evolution = config.evolution
+            self.founding_landscapes = {s['id']: s['landscape'] for s in self._genesis['settlements']}
+            self.frontier = deepcopy(self._genesis['frontier']) if config.evolution else []
+            self.settlement_records, self.settlement_history = {}, []
             del self._genesis
         from .economic_policy import EconomicPolicy
         from .persistence import run_manifest
@@ -455,6 +460,8 @@ class SocietyWorld(PhysicalWorld):
         self.player_log = []
         self._player_turns = {}
         self.knowledge = {}  # v0.8 Stage 3: each person's claims, with source and age
+        # v1.0: what people who died knew, kept for the historian; the living no longer carry it.
+        self.knowledge_archive = []
         self._talks = {}
         self._ensure_minds()
         self.snapshots = []
@@ -462,6 +469,8 @@ class SocietyWorld(PhysicalWorld):
         self._event('market', 'Each town posts prices from its own supply and demand; markets buy at 80% of the posted price.')
         self._mind_event_cursor = len(self.events)
         self._news_cursor = len(self.events)
+        if getattr(self, 'frontier', None):
+            self.initial_totals = self.resource_totals()  # the frontier's land is the world's from the start
         self._snapshot()
 
     # ----- Motivations and adaptive goals --------------------------------
@@ -980,6 +989,7 @@ class SocietyWorld(PhysicalWorld):
             self._learn(results)
             spread(self, self.active_players())
             self._review_minds(results)
+            self._archive_the_dead()
 
     def _collect_member_levies(self):
         """A levy voted by a council with municipal authority is a municipal tax paid into the
@@ -1293,6 +1303,9 @@ class SocietyWorld(PhysicalWorld):
             # Last year's recorded output becomes the expected production behind prices.
             self.market_production = {town: {r: self._flows[town]['production'][r] - before[town][r]
                                               for r in GOODS} for town in before}
+        if getattr(self, 'evolution', False):  # v1.0 Stage 2: each settlement's year, reviewed
+            from .settlement_evolution import evolve
+            evolve(self)
 
     def advance_time(self):
         super().advance_time()
@@ -1384,7 +1397,20 @@ class SocietyWorld(PhysicalWorld):
     def resource_totals(self):
         totals = super().resource_totals()
         totals['coins'] += sum(order['escrow'] for order in getattr(self, 'work_orders', ()))
+        for site in getattr(self, 'frontier', ()):  # v1.0 Stage 2: land not yet settled
+            for resource, amount in site['deposits'].items():
+                totals[resource] += amount
+            totals['iron'] += site['seam']
         return totals
+
+    def _settlement_open(self, town_id):
+        if not getattr(self, 'evolution', False):
+            return True
+        from .settlement_evolution import is_open
+        return is_open(self, town_id)
+
+    def regional_migration_open(self, town):
+        return self._settlement_open(town) and super().regional_migration_open(town)
 
     def _account_action(self, action, result, before):
         super()._account_action(action, result, before)
@@ -1607,7 +1633,7 @@ class SocietyWorld(PhysicalWorld):
                                else 'can gather it')
             supplied = any(c['kind'] == 'conduct' and c['facts'].get('act') == 'supplied'
                            and c['facts'].get('buyer') == identity and c['facts'].get('resource') == resource
-                           and c['observed'] >= episode['began'] for c in self.knowledge.get(identity, []))
+                           and c['observed'] >= episode['began'] for c in self.claims_of(identity))
             self.need_episodes.append(dict(episode, ended=self.tick, outcome=outcome, answered=supplied))
 
     @contextmanager
@@ -1620,9 +1646,13 @@ class SocietyWorld(PhysicalWorld):
         histories = {key: (value, len(value)) for key, value in vars(self).items()
                      if key in ('events', 'snapshots', 'action_log', 'decisions', 'work_history',
                                 'price_history', 'trade_history', 'goal_log', 'trade_shipments',
-                                'player_log', 'opportunity_log', 'need_episodes')}
+                                'player_log', 'opportunity_log', 'need_episodes', 'knowledge_archive',
+                                'settlement_history')}
+        # v1.0: records that can no longer change (closed decisions, finished orders and journeys,
+        # people's memories) are shared with the copy instead of copied every cycle.
+        memo = {id(record): record for record in self._settled_records()}
         state = deepcopy({key: value for key, value in vars(self).items()
-                          if key not in histories and key != 'action_engine'})
+                          if key not in histories and key != 'action_engine'}, memo)
         self._transaction_active = True
         try:
             yield
@@ -1637,6 +1667,46 @@ class SocietyWorld(PhysicalWorld):
             raise
         finally:
             self._transaction_active = False
+
+    def _settled_records(self):
+        """Records that never change once settled, so a rollback copy may share them.
+
+        Closed decisions, completed or expired work orders, journeys that arrived,
+        failed or returned, and the memories people hold. (Routes are not among them:
+        an expired route can still be updated.) A test checks this every cycle.
+        """
+        for institution in getattr(self, 'institutions', ()):
+            for decision in institution.decisions:
+                if decision['status'] in ('enacted', 'rejected', 'expired'):
+                    yield decision
+        for order in getattr(self, 'work_orders', ()):
+            if order['status'] in ('completed', 'expired'):
+                yield order
+        for journey in getattr(self, 'journeys', ()):
+            if journey['status'] in ('delivered', 'failed', 'returned'):
+                yield journey
+        for person in self.agents:
+            yield from person.memory
+
+    def _archive_the_dead(self):
+        """v1.0: the knowledge of people who are gone moves to the archive, where nothing reads it to decide."""
+        if not hasattr(self, 'knowledge_archive'):
+            return
+        living = {a.id for a in self.agents} | set(getattr(self, 'players', ()))
+        people = None
+        for holder in sorted(set(self.knowledge) - living):
+            if people is None:
+                from .social_memory import _names
+                people, _ = _names(self)
+            self.knowledge_archive.append(dict(holder=holder, name=people.get(holder), archived=self.tick,
+                                               claims=self.knowledge.pop(holder)))
+
+    def claims_of(self, holder):
+        """What someone knows, or knew when they died."""
+        if holder in self.knowledge:
+            return self.knowledge[holder]
+        return next((entry['claims'] for entry in getattr(self, 'knowledge_archive', ())
+                     if entry['holder'] == holder), [])
 
     def step(self):
         with self._transaction():
@@ -1727,6 +1797,39 @@ class SocietyWorld(PhysicalWorld):
         if hasattr(self, 'minds'):
             self.snapshots[-1].update(minds=self.minds_summary(), goal_log_count=len(self.goal_log),
                                      inequality=inequality_snapshot(self))
+        self._compact_snapshot(self.snapshots[-1])
+
+    # Records a yearly snapshot keeps besides everything still active: the report shows recent ones.
+    SNAPSHOT_RECENT = dict(decisions=12, journeys=30, work_orders=24, routes=15)
+
+    def _compact_snapshot(self, snap):
+        """v1.0: a yearly snapshot keeps what is active and a recent window, not all history again.
+
+        Every earlier decision, order, journey and route stays in the world itself
+        (and its export); recopying them all into every year made snapshots grow
+        with the square of the history's length. The full counts are kept.
+        """
+        if not hasattr(self, 'work_orders'):
+            return
+        recent = self.SNAPSHOT_RECENT
+
+        def keep(records, active, limit):
+            done = [r for r in records if not active(r)]
+            kept = {id(r) for r in done[-limit:]}
+            return [r for r in records if active(r) or id(r) in kept]
+
+        for institution in snap.get('institutions', []):
+            decisions = institution.get('decisions', [])
+            institution['decision_count'] = len(decisions)
+            institution['decisions'] = keep(decisions, lambda d: d['status'] == 'open', recent['decisions'])
+        if 'journeys' in snap:
+            snap['journey_count'] = len(snap['journeys'])
+            snap['journeys'] = keep(snap['journeys'], lambda j: j['status'] == 'in_transit', recent['journeys'])
+        snap['work_order_count'] = len(snap.get('work_orders', []))
+        snap['work_orders'] = keep(snap.get('work_orders', []), lambda o: o['status'] == 'open', recent['work_orders'])
+        if 'routes' in snap:
+            snap['route_count'] = len(snap['routes'])
+            snap['routes'] = keep(snap['routes'], lambda r: r.get('status') in ('active', 'suspended'), recent['routes'])
 
     def _assert_invariants(self):
         super()._assert_invariants()
@@ -1761,6 +1864,10 @@ class SocietyWorld(PhysicalWorld):
                     adaptive_goals=self.adaptive_goals, minds=deepcopy(self.minds), goal_log=deepcopy(self.goal_log),
                     players=sorted(getattr(self, 'players', ())), player_log=deepcopy(getattr(self, 'player_log', [])),
                     knowledge=deepcopy(getattr(self, 'knowledge', {})),
+                    knowledge_archive=deepcopy(getattr(self, 'knowledge_archive', [])),
+                    **({'settlement_history': deepcopy(self.settlement_history),
+                        'settlement_records': deepcopy(self.settlement_records),
+                        'frontier': deepcopy(self.frontier)} if getattr(self, 'evolution', False) else {}),
                     note='The Living Economy. Towns post prices from local supply and demand; people buy, sell, hire '
                          'and consign goods to neighboring markets at those prices. Councils, voluntary organizations '
                          'and individuals escrow wages from their own money; funded jobs are public across neighboring '

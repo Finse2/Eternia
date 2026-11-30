@@ -474,6 +474,8 @@ class PhysicalWorld(CivilizationWorld):
             return super()._produce_and_consume()
         policies = self.settlement_policies()
         for town in self.settlements:
+            if not self._settlement_open(town.id):
+                continue  # nobody farms, cuts or mines in an abandoned settlement
             labor = policies[town.id]['communal_labor']
             focus = policies[town.id]['specialization']
             factors = {r: 1.3 if r == focus else .9 if focus else 1. for r in GOODS}

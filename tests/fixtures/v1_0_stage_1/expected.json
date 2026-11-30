@@ -1,0 +1,88 @@
+{
+ "checkpoints": {
+  "founded-5-4x20-year-9": {
+   "continue_years": 3,
+   "digest": "e22ff7a357e2be6858539c6cc57c0316fdc913ad9a62dfa21bfde1106cf4d52d",
+   "tick": 36
+  },
+  "society-42-year-8": {
+   "continue_years": 3,
+   "digest": "95ba602bca5deb0c7a339dbce161ed768a19692c60aa067121812b02344dcb90",
+   "tick": 32
+  }
+ },
+ "played": {
+  "digest": "941c54da51c65c558cac79d2f6002d03ffb968a211111e67a6998f629650272c",
+  "inputs": {
+   "format": "eternia.play.v1",
+   "inputs": [
+    {
+     "actor": 20,
+     "event": "joined",
+     "home": 0,
+     "inventory": {
+      "coins": 10.0,
+      "food": 3.0,
+      "iron": 0.0,
+      "wood": 0.0
+     },
+     "name": "Ilsa",
+     "tick": 8
+    },
+    {
+     "actor": 20,
+     "chosen": true,
+     "event": "action",
+     "proposal": {
+      "actor": 20,
+      "params": {
+       "amount": 6,
+       "resource": "food"
+      },
+      "type": "gather"
+     },
+     "tick": 8
+    },
+    {
+     "actor": 20,
+     "chosen": true,
+     "event": "action",
+     "proposal": {
+      "actor": 20,
+      "params": {},
+      "type": "eat"
+     },
+     "tick": 9
+    },
+    {
+     "actor": 20,
+     "chosen": true,
+     "event": "action",
+     "proposal": {
+      "actor": 20,
+      "params": {
+       "amount": 8,
+       "direction": "sell",
+       "resource": "food"
+      },
+      "type": "trade"
+     },
+     "tick": 11
+    }
+   ],
+   "settings": {
+    "adaptive_goals": true,
+    "config": {
+     "people": 20,
+     "settlements": 4
+    },
+    "policy_style": "balanced",
+    "seed": 5,
+    "shock_year": 0,
+    "ticks_per_year": 4
+   },
+   "tick": 16
+  }
+ },
+ "source_revision": "e071edc2e3cec3fdeae9811d3c7e9cb0a5ef11a0"
+}

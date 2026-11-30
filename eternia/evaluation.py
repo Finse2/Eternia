@@ -198,6 +198,8 @@ def consequence_record(world):
     fetched = [a for a in answers if a['route'] == 'procure']
     knowledge = getattr(world, 'knowledge', {})
     told = [(holder, c) for holder, store in knowledge.items() for c in store]
+    # v1.0: and what people who died had heard, now archived.
+    told += [(entry['holder'], c) for entry in getattr(world, 'knowledge_archive', ()) for c in entry['claims']]
     count = lambda test: sum(1 for a in offers if test(a))
     summary = dict(
         answers=len(answers), offers=len(offers), gathered=sum(a['route'] == 'gather' for a in answers),

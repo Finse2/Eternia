@@ -236,6 +236,8 @@ class InstitutionalWorld(CommunityWorld):
 
     def _consume_and_demography(self):
         for town in self.settlements:
+            if not self._settlement_open(town.id):
+                continue  # an abandoned settlement has no one to eat, die or be born
             original_population = town.population
             shortage = max(0., original_population - town.food)
             eaten = min(town.food, original_population)

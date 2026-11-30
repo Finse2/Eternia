@@ -65,6 +65,31 @@ def history_digest(world):
     return sha256(text.encode('utf-8')).hexdigest()
 
 
+def outcome_digest(world):
+    """A fingerprint of everything that happened and how the world stands, however it is stored.
+
+    Every action, decision and event; people, settlements, organizations, routes,
+    journeys and jobs; markets, ledgers, minds and the random state; and what everyone
+    knows or knew, the living's and the archived alike. Yearly snapshots are left out
+    except for who was alive and what they held, since v1.0 stores them compactly.
+    """
+    from dataclasses import asdict
+    knowledge = {str(holder): claims for holder, claims in world.knowledge.items()}
+    for entry in getattr(world, 'knowledge_archive', ()):
+        knowledge[str(entry['holder'])] = entry['claims']
+    parts = dict(
+        tick=world.tick, rng=world.rng.getstate(), action_log=world.action_log, decisions=world.decisions,
+        events=world.events, agents=[asdict(a) for a in world.agents],
+        settlements=[asdict(s) for s in world.settlements], institutions=[asdict(i) for i in world.institutions],
+        routes=world.routes, journeys=world.journeys, work_orders=world.work_orders, ledger=world.ledger,
+        prices=world.market_prices, price_history=world.price_history, trade_history=world.trade_history,
+        work_history=world.work_history, goal_log=world.goal_log, minds=world.minds, offers=world.offers,
+        diplomacy=world.diplomacy, reserves=world.mineral_reserves, links=world.links, knowledge=knowledge,
+        opportunity_log=world.opportunity_log, need_episodes=world.need_episodes,
+        snapshots=[(s['year'], [(a['id'], a['name'], a['inventory']) for a in s['agents']]) for s in world.snapshots])
+    return sha256(json.dumps(parts, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+
+
 def _build(seed, config):
     return SocietyWorld(seed=seed, config=config)
 

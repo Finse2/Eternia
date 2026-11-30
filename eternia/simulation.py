@@ -83,7 +83,7 @@ class World:
         neighbors = []
         for other in self.settlements:
             distance = math.hypot(s.x - other.x, s.y - other.y)
-            if other.id != s.id and distance <= 38:
+            if other.id != s.id and distance <= 38 and self._settlement_open(other.id):
                 neighbor = other.public_state()
                 neighbor['distance'] = distance
                 neighbors.append(neighbor)
@@ -281,10 +281,14 @@ class World:
             if len(self.settlements) >= 25:
                 break
 
+    def _settlement_open(self, town_id):
+        """Whether a settlement is lived in; an evolving world (v1.0 Stage 2) can abandon one."""
+        return True
+
     def _assert_invariants(self):
         ids = [s.id for s in self.settlements]
         assert len(ids) == len(set(ids))
-        assert all(s.population >= 10 for s in self.settlements)
+        assert all(s.population >= 10 or not self._settlement_open(s.id) for s in self.settlements)
         assert all(min(s.food, s.wood, s.iron, s.treasury) >= -1e-7 for s in self.settlements)
         assert all(0 <= s.knowledge <= 2 for s in self.settlements)
         assert len({a.id for a in self.agents}) == len(self.agents)

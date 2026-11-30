@@ -47,10 +47,24 @@ def _key(kind, place, subject, act, stamp):
 
 
 def _names(world):
+    """Everyone's name, the living first, then anyone recorded in a yearly snapshot.
+
+    The names found in snapshots are remembered with how many snapshots were read,
+    so each call reads only the snapshots added since (v1.0).
+    """
+    read, recorded = getattr(world, '_name_cache', (0, {}))
+    if read > len(world.snapshots):
+        read, recorded = 0, {}
+    if read < len(world.snapshots):
+        recorded = dict(recorded)
+        for snapshot in world.snapshots[read:]:
+            for person in snapshot.get('agents', []):
+                recorded.setdefault(person['id'], person['name'])
+        if hasattr(world, 'knowledge'):
+            world._name_cache = (len(world.snapshots), recorded)
     people = {a.id: a.name for a in world.agents}
-    for snapshot in world.snapshots:
-        for person in snapshot.get('agents', []):
-            people.setdefault(person['id'], person['name'])
+    for identity, name in recorded.items():
+        people.setdefault(identity, name)
     return people, {s.id: s.name for s in world.settlements}
 
 

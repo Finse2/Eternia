@@ -1,4 +1,4 @@
-# Eternia — Society Engine (v0.9 in progress)
+# Eternia — Society Engine (v1.0 in progress)
 
 Eternia is a small simulated society that writes its own history. Named people
 with needs, goals, memories and relationships live in settlements. They gather
@@ -14,10 +14,13 @@ It is a runnable **proof of concept**, not a finished game, an MMORPG or general
 artificial intelligence. People act on programmed utility rules; no language
 model or network service is involved.
 
-**Current version: v1.0, The Living World, Stage 1 of 4.** A society can now be
+**Current version: v1.0, The Living World, Stage 2 of 4.** A society can be
 founded from a seed: 3 to 7 settlements and 18 to 50 named people with their own
-land, resources, roads and occupations, under every rule the three towns have
-(see [v1.0](#roadmap-the-living-world-v10)). v0.7, The
+land, resources, roads and occupations, under every rule the three towns have.
+Since Stage 2 a history of 500 years costs a fraction of what it did, with
+nothing in it changed. The settlements of a founded world grow and decline, take
+on a character, found new settlements and can be abandoned, each change recorded
+with its causes (see [v1.0](#roadmap-the-living-world-v10)). v0.7, The
 Living Economy, is complete: a regional labor market, local markets whose prices
 respond to supply and demand, goals that people revise as their experiences
 change their motives, and the social consequences of inequality. v0.8 makes
@@ -521,7 +524,7 @@ decline and change over generations, and a player who can enter it at any point.
 | Stage | What it adds | Status |
 |---|---|---|
 | 1. World Genesis | A founding world generated from a seed and a configuration: 3 to 7 settlements and 18 to 50 named people, with their own places, land, resources, roads, occupations and circumstances; the three-town world stays the regression baseline | Implemented |
-| 2. Settlement Evolution | Settlements grow, shrink, specialize, found new settlements and decline, from the conditions they live in | Planned |
+| 2. Settlement Evolution | Histories of centuries made practical first; then settlements grow, shrink, specialize, found new settlements and are abandoned, from the conditions they live in | Implemented |
 | 3. Generational Civilization Development | Beliefs, occupations, knowledge and institutions outlive individuals; settlements develop their own customs, politics and identities | Planned |
 | 4. Historical Simulation and Player Entry | The world runs for centuries on its own, and a player can enter it at any recorded checkpoint, inheriting its actual circumstances | Planned |
 
@@ -597,16 +600,19 @@ invariants; and a player can join it.
 | Every world is whole and keeps the invariants | Eighteen worlds (3 to 7 settlements, 18 to 50 people, three seeds each) have exactly the settlements and people asked for, unique names, at least three people in every settlement, every settlement reachable by road and within range of another, all three founding landscapes, no organizations or agreements, and keep every invariant through a year of history (tests) |
 | A player can join | A player founds a four-settlement world, arrives in its first settlement and plays; the session saves, loads and replays from its recorded inputs to the identical history. The browser founds a six-settlement world from the seed, and the terminal a four-settlement one (tests) |
 | The three towns are unchanged | Without a configuration the world is Rivermark, Highfen and Deepwood with eighteen people, and five reference histories are byte-identical to before; every earlier figure in this README is unchanged (tests) |
-| What a long history costs | The standard world (seed 42, nobody playing) takes 6.9 seconds of processor time for 25 years, 51 for 100 and 893 (about 15 minutes) for 500. Its checkpoint grows from 6.8 MB to 37 MB and 529 MB, the exported history from 5.2 to 29 and 392 MB, and peak memory while saving and reading back from 0.2 to 1.0 and 7.1 GB. The same seed gave the same history, every checkpoint read back identically, and a world resumed at 25 years matched the uninterrupted one at 100. A founded world of seven settlements and fifty people takes 85 seconds for 25 years and 404 for 100; it holds 86 and 267 MB itself, and its checkpoints are 18 and 103 MB (`--benchmark`) |
+| What a long history costs | As of Stage 1 ([Stage 2's figures](#part-1-long-histories-at-a-lower-cost)): the standard world (seed 42, nobody playing) takes 6.9 seconds of processor time for 25 years, 51 for 100 and 893 (about 15 minutes) for 500. Its checkpoint grows from 6.8 MB to 37 MB and 529 MB, the exported history from 5.2 to 29 and 392 MB, and peak memory while saving and reading back from 0.2 to 1.0 and 7.1 GB. The same seed gave the same history, every checkpoint read back identically, and a world resumed at 25 years matched the uninterrupted one at 100. A founded world of seven settlements and fifty people takes 85 seconds for 25 years and 404 for 100; it holds 86 and 267 MB itself, and its checkpoints are 18 and 103 MB (`--benchmark`) |
 
 What Stage 1 does not do yet:
 
 - **Settlements do not yet change.** A generated world runs under the same rules
   as the three towns: populations rise and fall in the annual model, but no
-  settlement is founded, specializes on its own or disappears. That is Stage 2.
+  settlement is founded, specializes on its own or disappears. That is Stage 2
+  ([below](#stage-2-long-histories-and-settlement-evolution-implemented)).
 - **The map is founded, not grown.** Roads are laid at founding; people can
-  repair them, but not build new ones.
-- **Long histories keep everything, and pay for it every cycle.** Each yearly
+  repair them, but not build new ones. (Since Stage 2, a founding builds the
+  road to its new settlement.)
+- **Long histories keep everything, and pay for it every cycle.** (Stage 2
+  changes all of this.) Each yearly
   snapshot copies every decision, work order, journey and route made so far, so
   snapshots grow with the history and are 70% of a checkpoint at 100 years.
   People who have died keep what they knew (65% of all claims at 100 years). The
@@ -615,6 +621,224 @@ What Stage 1 does not do yet:
   and fifty people cost eight to twelve times as much as three and eighteen, mostly
   in building each person's view of the towns, organizations and roads they can
   see. These are the first things to change before histories of centuries.
+
+### Stage 2: Long histories and settlement evolution (implemented)
+
+Stage 2 came in two parts. The first makes histories of centuries practical
+without changing anything that happens in them. The second lets settlements
+grow, decline, specialize, found new ones and be abandoned.
+
+```powershell
+# A founded world now evolves: its settlement history is in history.json and the events.
+python main.py --society --settlements 5 --people 30 --seed 42 --years 60
+
+# What a long history costs now.
+python main.py --benchmark --benchmark-years 25,100,500
+```
+
+#### Part 1: long histories at a lower cost
+
+Stage 1 found where a long history's cost went
+([above](#stage-1-world-genesis-implemented)):
+
+- snapshots that copied every record again each year;
+- a safety copy of everything before every cycle;
+- the knowledge of everyone who had ever died.
+
+Each of these is now stored differently. None of the changes alters a
+decision, an outcome or a unit of any resource.
+
+- **Compact snapshots.** A yearly snapshot keeps what is still open: decisions
+  under vote, open jobs, journeys under way and active routes. Of the closed
+  records it keeps only the most recent, with the full counts: 12 decisions per
+  organization, 24 jobs, 30 journeys and 15 routes. Every record is still in the
+  world itself and in its exported history; the report reads the counts
+  (`_compact_snapshot` in `eternia/society.py`).
+- **A safety copy without the past.** Before each cycle the world copies its
+  state, so that a cycle that fails can be undone. Records that can never change
+  again are now shared with that copy instead of copied:
+  - decisions enacted, rejected or expired;
+  - jobs completed or expired;
+  - journeys delivered, failed or returned;
+  - memories.
+
+  A test checks that each kind really never changes once closed. Routes can
+  still change after they close, so they are copied as before (`_transaction`
+  and `_settled_records`).
+- **An archive for the dead.** When a named person dies, what they knew moves
+  to `knowledge_archive`, which nothing in the world reads to decide. The
+  historian still reads it: whether a need was answered, and what people told
+  one another, count the archive too (`_archive_the_dead`, `claims_of`).
+- **Names read once.** Conversations name people from the yearly snapshots.
+  The names are now cached, so only new snapshots are read
+  (`eternia/social_memory.py`).
+
+The standard world (seed 42, nobody playing), measured with `--benchmark` at 25,
+100 and 500 years:
+
+| | Stage 1 | Stage 2 |
+|---|---|---|
+| Peak memory while saving and reading back | 0.2 / 1.0 / 7.1 GB | 0.15 / 0.52 / 1.5 GB |
+| Checkpoint | 6.8 / 37 / 529 MB | 6.5 / 26 / 144 MB |
+| Exported history | 5.2 / 29 / 392 MB | 5.0 / 21 / 112 MB |
+
+The same seed gave the same history, every checkpoint read back identically, and
+a world resumed at 25 years matched the uninterrupted one at 100.
+
+Processor time was compared side by side, both versions running at once on the
+same computer:
+
+| Standard world, seed 42 | Stage 1 | Stage 2 | Less |
+|---|---|---|---|
+| Years 1–25 | 21.9 s | 19.0 s | 13% |
+| Years 26–50 | 31.6 s | 24.6 s | 22% |
+| Years 51–75 | 37.5 s | 27.4 s | 27% |
+| Years 76–100 | 44.5 s | 31.6 s | 29% |
+| Year 101 alone | 1.88 s | 1.23 s | 35% |
+
+The saving grows with the history, because what is no longer copied grows with
+it. That computer was running on battery, about two and a half times slower than
+when Stage 1's own figures were taken (6.9, 51 and 893 seconds), so absolute times
+from the two days do not compare. On it, Stage 2's benchmark took 20, 123 and 890
+seconds. Stage 1 could not be run to 500 years beside it, because it needs 7.1 GB
+at its peak.
+
+A founded world of seven settlements and fifty people, evolving, holds 80 MB
+at 25 years and 212 MB at 100, against 86 and 267 MB at Stage 1. Its checkpoints
+are 17 and 68 MB, against 18 and 103 MB. It was not run to 500 years for this
+stage: on that computer it would have taken about an hour.
+
+**Saving and compatibility.** A checkpoint is still one file holding the whole
+world, history included. The journal, the timeline and the report read that
+history, and a resumed world must go on to export exactly what an uninterrupted
+one would. What changed is how much the history holds.
+
+Checkpoints are still tied to the exact source that wrote them (since v0.8.1),
+with one explicit exception. A checkpoint written by v1.0 Stage 1 (commit
+`e071edc`, from unmodified source) is migrated when it is loaded (`MIGRATIONS`
+in `eternia/persistence.py`):
+
+1. The knowledge of the dead goes to the archive.
+2. Its snapshots are compacted.
+3. A founded world is marked as one that does not evolve, because it never did.
+
+This was checked against real Stage 1 checkpoints: three years later, a
+migrated world had the same actions, events, people, stores, prices, knowledge
+and random state that Stage 1 itself reached (tests). A session played under
+Stage 1 replays from its inputs to the same history, because a configuration
+recorded without `evolution` means a world that does not evolve.
+
+#### Part 2: settlements that change
+
+A founded world now evolves (`eternia/settlement_evolution.py`).
+`WorldConfig(evolution=True)` is the default, and `evolution=False` founds a
+world under Stage 1's rules. The three-town world never evolves, so it stays the
+regression baseline.
+
+Once a year, after the harvest, eating, births and deaths, each settlement is
+reviewed from what actually happened to it. Births, deaths and the region's
+ordinary migration still follow the annual model: food per person, the land's
+capacity and mortality. That model already makes populations rise and fall.
+The review adds the following on top of it.
+
+- **Hunger and emigration.** A year in which a settlement's food ran out is a
+  year of distress: its stores would not feed a tenth of its people. In such a
+  year 8% of its people leave for a settlement one road away that has room on
+  its land and food to spare. If none has, they stay.
+- **Abandonment.** A settlement of 20 people or fewer in distress three years
+  running is given up:
+  - its people, stores, coins and named residents go to the neighbor best able
+    to feed them;
+  - its open jobs close, and their wages go back to whoever paid them;
+  - its routes are cancelled, and it is closed to trade, migration and
+    settlement.
+
+  It stays on the map and in the history, empty, and nobody is born there.
+- **Founding.** A settlement founds another when all of these hold:
+  - it has at least 60 people, and less than a tenth of its land's capacity
+    left to grow into;
+  - it has food for a year and a fifth, plus provisions for the settlers, and
+    30 wood, 3 iron and 80 coins;
+  - it has not founded one for 12 years (and has stood for 20, if it was
+    itself founded);
+  - one of its named people is open enough to lead: not traveling, 50 or
+    younger, with openness of 0.55 or more.
+
+  The most open of them leads 15% of the people (from 15 to 40) to the best
+  site on the frontier. That site lies within 34 units, and at least 16 from
+  every settlement. The settlers take a year's food each, 30 wood, 3 iron and
+  40 coins. A road is built to the parent settlement, which uses up 10 of the
+  wood and 2 of the iron. The new settlement opens a market with prices from
+  what it holds, and lives under the ordinary rules from then on. At most one
+  settlement is founded each year, and a world holds at most ten.
+- **The frontier.** Genesis now also places sites where settlements could be
+  founded, two more than the founding settlements. Each has its own land,
+  deposits and seam. They come from a separate random stream, so founding
+  worlds are unchanged. Their land counts in the world's totals from the start:
+  a founding moves it from the frontier into a settlement.
+- **Specialization.** A settlement's character comes from what it produced last
+  year for each of its people, against the region:
+  - mining or timber, when it makes half as much iron or wood again per person
+    as the region;
+  - farming, when it makes 15% more food;
+  - otherwise mixed.
+
+  It keeps that character until it falls clearly below (1.3 times; 5% for
+  food), and a change is recorded only when it lasts two years. The character
+  is a record of what happened; the council's specialization policy stays what
+  it was.
+- **Growth and decline.** A rise or fall of a quarter since the last recorded
+  change is recorded.
+
+Every transition goes into `settlement_history` with its causes and its
+consequences, and all but emigration into the world's events too:
+
+- a decline: the years of hunger, the food in store, the seam left and the
+  deposits within reach;
+- a founding: the parent's room, stores and coins, and the leader and their
+  openness;
+- an abandonment: where everyone went and what they took.
+
+Nothing is scripted or drawn at random. Whether a settlement grows, founds
+another or is given up depends on its land, its stores, its people and its
+neighbors.
+
+**Pass condition:** a fertile settlement grows; a resource-poor one stagnates or
+declines; a successful community funds a new settlement by transferring, not
+creating, people and goods; an abandoned settlement stays in the history;
+saving, restoring and replaying give the same history; and different seeds
+write different histories. Part 1 must change no outcome.
+
+| Condition | Evidence |
+|---|---|
+| A fertile settlement grows | In seed 42's five-settlement world, Wolfford (fertile) with 70 of its people moved elsewhere never shrinks in 15 years, ends them 8% or more larger, and has no year of hunger (tests) |
+| A poor settlement declines | Ferngate, 142 people on mining land that feeds about 99, has a year of hunger and loses a quarter of its people within six years; the decline is recorded with the hunger behind it (tests) |
+| A successful community founds another | With food and wood moved to it from its neighbors, Wolfford founds a sixth settlement in that year's review. Aldric of Wolfford, its most open person, leads. With nobody open enough, or without the stores, nobody goes (tests). Unassisted, in seed 42 Redby (mixed land) founds Thornby in year 24, when Mara of Redby leads 25 people to forest land, and Elderby in year 47; Redby still ends the 60 years with 166 people, up from 143 (tests for year 24) |
+| Founding transfers, it does not create | The people, food and coins in the world are the same before and after a founding. Wood and iron are less by exactly the road's materials, recorded as consumed. The frontier has one site fewer, and the named people are the same (tests) |
+| An abandoned settlement stays in history | Saltmere, left with 18 people, no stores and failed fields, is abandoned after three years of hunger, and everyone and everything goes to Ferngate. It stays among the settlements, in the snapshots and in the exported history, empty. Nobody sees it as a neighbor, moves there or is born there (tests) |
+| Saving, restoring and replaying | A world saved two years before Redby's founding and restored goes through the founding to the same history. A session played through it replays from its inputs to the same history (tests) |
+| Different seeds, different histories | Over 30 years, seeds 3, 42 and 99 each record a different sequence of changes (tests). Over 60 years, only seed 42 founds new settlements. In seed 3 the two mining towns, Fernwick and Coldford, each lose a quarter or more of their people in years 4 and 5, while Oakby and Saltwell grow. In seed 99 nothing is founded; Coldmoor (mining) falls from 168 to 98, and its three fertile settlements grow by a quarter in years 52 to 54 |
+| Nobody succeeds automatically | In those 60-year runs, 5 of the 15 founding settlements ended smaller than they began. Four are the mining towns, founded with 140 to 168 people on land that feeds 96 to 106; the fifth is Saltmere in seed 42, with 153 on land for 149. Two worlds founded nothing, and the two new settlements reached only 35 and 30 people. No settlement was abandoned without help |
+| Part 1 changes nothing | Reference histories of the standard world (seed 42 for 60 years, seed 18 for 40, seed 73 with collective priorities for 40) are identical to Stage 1's, action for action and claim for claim, checked against commit `e071edc`; so are the two Stage 1 checkpoints carried forward (tests). Worlds with and without compact snapshots, shared records and the archive are identical, and so is a cycle rolled back late in a long history (tests) |
+| Earlier results | Every mode before v0.7 is byte-identical. The three-town society never evolves and has the same history as before; only how its exported history stores snapshots and the knowledge of the dead differs. Every figure in this README is unchanged. A founded world evolves now, so its later years differ from Stage 1's; its founding is the same, and Stage 1's figures for it are marked as of Stage 1 |
+
+What Stage 2 does not do yet:
+
+- **A checkpoint still holds the whole history.** Resumable state and the
+  historical record are not yet separate files. The archive and the compact
+  snapshots shrink a checkpoint, but at 500 years it is still 144 MB.
+- **A cycle still costs more late in a long history.** Year 101 costs about 1.6
+  times a year in the first quarter-century. Part of that is Python's
+  garbage collector, which walks more of a longer history's memory each time
+  it runs. Freezing that memory saved about a fifth in a trial, but it acts on
+  the whole process, so it was not adopted.
+- **Abandonment needs hard conditions.** No settlement was given up in the
+  60-year runs above; the test makes one fail. Nobody resettles an abandoned
+  site, settlements do not merge, and roads are built only to new settlements.
+- **Character is recorded, not acted on.** A council does not yet choose what
+  to specialize in from the character its settlement has taken. A settlement
+  whose output sits near a threshold still changes character every few years:
+  Willowhaven, in seed 99, five times in 60.
 
 ## Roadmap: Emergent Opportunities and Player Purpose (v0.9)
 
@@ -2588,7 +2812,8 @@ Other candidates, in rough order:
 python -m unittest discover -s tests -v
 ```
 
-The suite has 565 tests and takes a few minutes. It needs no network access and
+The suite has 587 tests and takes about twenty minutes on a laptop, most of it in the
+long-history and settlement-evolution tests. It needs no network access and
 no third-party packages. GitHub Actions runs the same command on Windows and
 Linux with Python 3.10 and 3.12 for every push and pull request.
 
@@ -2674,10 +2899,14 @@ Emergent Opportunities (v0.9):
 - `eternia/goal_engine.py`: `next_step`, what each goal's next step consumes
 - `eternia/evaluation.py`: `opportunity_record`, every job posted for a goal and what became of it; `consequence_record`, every answer to a heard need and what came of it
 - `eternia/opportunity_experiments.py`: since Stage 4, the same societies with willingness to pay fixed or rising, and what became of their needs
+- `eternia/society.py`: since Stage 3, offers, gathering and purchases that state the need they answer, and `procure`, buying goods at a neighboring market to be carried home; since Stage 4, `_record_needs`, a historian's record of what blocked needs and what became of them, and the `rising_willingness` switch
 
 The Living World (v1.0):
 
-- `eternia/world_config.py`: `WorldConfig`, the settlements and named people a founding world has
-- `eternia/world_genesis.py`: a founding world from a seed and configuration: places, land, roads, seams and people
-- `eternia/benchmark.py`: the time, memory, save size and consistency of one long history
-- `eternia/society.py`: since Stage 3, offers, gathering and purchases that state the need they answer, and `procure`, buying goods at a neighboring market to be carried home; since Stage 4, `_record_needs`, a historian's record of what blocked needs and what became of them, and the `rising_willingness` switch
+- `eternia/world_config.py`: `WorldConfig`, the settlements and named people a founding world has; since Stage 2, whether its settlements evolve
+- `eternia/world_genesis.py`: a founding world from a seed and configuration: places, land, roads, seams and people; since Stage 2, `frontier`, the unsettled sites a settlement can found another on
+- `eternia/benchmark.py`: the time, memory, save size and consistency of one long history; since Stage 2, `outcome_digest`, a fingerprint of everything that happened however it is stored
+- `eternia/settlement_evolution.py`: since Stage 2, each settlement's yearly review: hunger and emigration, abandonment, founding on the frontier, character, growth and decline, each recorded with its causes and consequences
+- `eternia/society.py`: since Stage 2, compact yearly snapshots, records that can no longer change shared with the safety copy, and `knowledge_archive`, what the dead knew
+- `eternia/persistence.py`: since Stage 2, `MIGRATIONS`, checkpoints of an earlier release brought forward when loaded
+- `tests/fixtures/v1_0_stage_1/`: real checkpoints and a played session from v1.0 Stage 1, for the migration tests

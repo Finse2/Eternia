@@ -20,6 +20,11 @@ Nobody starts in an organization, and no settlement starts with an agreement.
 Everything here is drawn from its own random stream, seeded by the world seed
 and the configuration, so founding a world does not move the simulation's own
 random sequence, and the same seed and configuration found the same world.
+
+Since v1.0 Stage 2 the map also has a frontier: unsettled sites within reach of
+the settlements, each with its own land, forage and mineral seam, where a later
+settlement may be founded. They are drawn from a stream of their own, so the
+founding settlements and people are the same as before.
 """
 import math
 import random
@@ -170,4 +175,32 @@ def found(config, seed):
     roads_note = (f'{description} {len(links)} roads ({", ".join(terrains)}) connect them. '
                   'Transport takes seasons; mineral seams are finite.')
     return dict(settlements=settlements, links=links, seams=seams, people=people,
-                description=description, roads_note=roads_note)
+                description=description, roads_note=roads_note,
+                frontier=frontier(config, seed, settlements, taken))
+
+
+def frontier(config, seed, settlements, taken):
+    """Unsettled sites near the settlements: land a later settlement could be founded on."""
+    rng = random.Random(f'eternia-frontier:{seed}:{config.settlements}:{config.people}')
+    points = [(s['x'], s['y']) for s in settlements]
+    sites = []
+    for _ in range(2 + config.settlements):
+        for _ in range(200):
+            anchor = rng.choice(points)
+            angle, reach = rng.uniform(0, 2 * math.pi), rng.uniform(*REACH)
+            x = round(anchor[0] + reach * math.cos(angle), 1)
+            y = round(anchor[1] + reach * math.sin(angle), 1)
+            if (MAP[0] <= x <= MAP[1] and MAP[0] <= y <= MAP[1]
+                    and all(math.hypot(x - a, y - b) >= APART for a, b in points)):
+                kind = rng.choice(('fertile', 'mining', 'forest', 'mixed'))
+                land = LANDSCAPES[kind]
+                sites.append(dict(name=_name(rng, taken), landscape=kind, x=x, y=y,
+                                  farmland=_between(rng, land['farmland']), fertility=_between(rng, land['fertility']),
+                                  forest=_between(rng, land['forest']), ore=_between(rng, land['ore']),
+                                  aether=_between(rng, land['aether']),
+                                  deposits=dict(zip(('food', 'wood', 'iron'),
+                                                    (_between(rng, d) for d in land['deposits']))),
+                                  seam=round(rng.uniform(*land['seam']), 1)))
+                points.append((x, y))
+                break
+    return sites
